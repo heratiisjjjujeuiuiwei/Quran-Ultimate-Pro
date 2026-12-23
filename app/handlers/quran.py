@@ -25,7 +25,6 @@ def reading_keyboard(
     rows = []
     navigation = []
 
-    # Previous page
     if offset > 0:
         navigation.append(
             InlineKeyboardButton(
@@ -37,7 +36,6 @@ def reading_keyboard(
             )
         )
 
-    # Next page
     if offset + AYAHS_PER_PAGE < total:
         navigation.append(
             InlineKeyboardButton(
@@ -52,7 +50,6 @@ def reading_keyboard(
     if navigation:
         rows.append(navigation)
 
-    # Bookmark first ayah on current page
     rows.append([
         InlineKeyboardButton(
             text="🔖 ذخیره آیه اول این صفحه",
@@ -60,7 +57,6 @@ def reading_keyboard(
         )
     ])
 
-    # Back to surah selection
     rows.append([
         InlineKeyboardButton(
             text="📚 انتخاب سوره",
@@ -68,9 +64,7 @@ def reading_keyboard(
         )
     ])
 
-    return InlineKeyboardMarkup(
-        inline_keyboard=rows
-    )
+    return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
 async def show_surah(
@@ -86,7 +80,15 @@ async def show_surah(
         )
         return
 
-    verses = quran.get_surah(surah)
+    try:
+        verses = quran.get_surah(surah)
+    except ValueError:
+        await callback.answer(
+            "سوره پیدا نشد.",
+            show_alert=True
+        )
+        return
+
     total = len(verses)
 
     if total == 0:
@@ -96,13 +98,12 @@ async def show_surah(
         )
         return
 
-    # Keep offset inside valid range
     offset = max(0, min(offset, total - 1))
 
-    # Select current page
-    selected = verses[
-        offset:offset + AYAHS_PER_PAGE
-    ]
+    # Align offset to the beginning of a page
+    offset = (offset // AYAHS_PER_PAGE) * AYAHS_PER_PAGE
+
+    selected = verses[offset:offset + AYAHS_PER_PAGE]
 
     if not selected:
         await callback.answer(
@@ -129,7 +130,6 @@ async def show_surah(
         f"{selected[-1].number} از {total}"
     )
 
-    # Save reading progress in temporary memory
     storage.save_progress(
         callback.from_user.id,
         surah,
@@ -147,7 +147,6 @@ async def show_surah(
         )
 
 
-# Open Quran
 @router.callback_query(F.data == "quran_read")
 async def open_quran(callback: CallbackQuery):
 
@@ -160,14 +159,13 @@ async def open_quran(callback: CallbackQuery):
         )
 
 
-# Change surah selection page
 @router.callback_query(F.data.startswith("surah_page:"))
 async def change_surah_page(callback: CallbackQuery):
 
     try:
         page = int(callback.data.split(":")[1])
 
-        if page < 0:
+        if not 0 <= page <= 5:
             raise ValueError
 
         await callback.answer()
@@ -184,7 +182,6 @@ async def change_surah_page(callback: CallbackQuery):
         )
 
 
-# Select a surah
 @router.callback_query(F.data.startswith("surah:"))
 async def select_surah(callback: CallbackQuery):
 
@@ -206,7 +203,6 @@ async def select_surah(callback: CallbackQuery):
         )
 
 
-# Navigate between ayah pages
 @router.callback_query(F.data.startswith("quran_page:"))
 async def change_ayah_page(callback: CallbackQuery):
 
@@ -216,7 +212,7 @@ async def change_ayah_page(callback: CallbackQuery):
         surah = int(surah_text)
         offset = int(offset_text)
 
-        if offset < 0:
+        if not 1 <= surah <= 114 or offset < 0:
             raise ValueError
 
         await callback.answer()
@@ -234,7 +230,6 @@ async def change_ayah_page(callback: CallbackQuery):
         )
 
 
-# Back to surah selection
 @router.callback_query(F.data == "quran_back")
 async def back_to_surahs(callback: CallbackQuery):
 
@@ -247,7 +242,6 @@ async def back_to_surahs(callback: CallbackQuery):
         )
 
 
-# Save bookmark
 @router.callback_query(F.data.startswith("quran_bookmark:"))
 async def save_ayah_bookmark(callback: CallbackQuery):
 
@@ -257,11 +251,7 @@ async def save_ayah_bookmark(callback: CallbackQuery):
         surah = int(surah_text)
         ayah_number = int(ayah_text)
 
-        # Validate ayah
-        ayah = quran.get_ayah(
-            surah,
-            ayah_number
-        )
+        ayah = quran.get_ayah(surah, ayah_number)
 
         storage.save_bookmark(
             callback.from_user.id,
@@ -277,5 +267,48 @@ async def save_ayah_bookmark(callback: CallbackQuery):
     except (ValueError, IndexError):
         await callback.answer(
             "آیه موردنظر معتبر نیست.",
+            show_alert=True
+        )
+
+
+@router.callback_query(F.data.startswith("progress_open:"))
+async def continue_reading(callback: CallbackQuery):
+
+    try:
+        _, surah_text, ayah_text = callback.data.split(":")
+
+        surah = int(surah_text)
+        ayah_number = int(ayah_text)
+
+        quran.get_ayah(surah, ayah_number)
+
+        progress = storage.get_progress(
+            callback.from_user.id
+        )
+
+        if not progress or (
+            progress["surah"] != surah
+            or progress["ayah"] != ayah_number
+        ):
+            await callback.answer(
+                "اطلاعات پیشرفت تغییر کرده است.",
+                show_alert=True
+            )
+            return
+
+        await callback.answer()
+
+        # Convert ayah number to zero-based page offset
+        offset = ((ayah_number - 1) // AYAHS_PER_PAGE) * AYAHS_PER_PAGE
+
+        await show_surah(
+            callback,
+            surah,
+            offset
+        )
+
+    except (ValueError, IndexError, KeyError):
+        await callback.answer(
+            "آیه موردنظر پیدا نشد.",
             show_alert=True
         )
