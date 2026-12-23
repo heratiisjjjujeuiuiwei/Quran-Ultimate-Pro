@@ -1,3 +1,4 @@
+
 from aiogram import Bot, Dispatcher
 from aiogram.enums import ParseMode
 from aiogram.client.default import DefaultBotProperties
@@ -21,6 +22,7 @@ from app.handlers.menu import router as menu_router
 
 
 def create_bot():
+
     config = load_config()
 
     bot = Bot(
@@ -32,15 +34,25 @@ def create_bot():
 
     dispatcher = Dispatcher()
 
+    # Separate rate limits
     dispatcher.message.middleware(
-        RateLimitMiddleware(cooldown=0.7)
+        RateLimitMiddleware(
+            message_cooldown=1.0,
+            callback_cooldown=0.4
+        )
     )
 
     dispatcher.callback_query.middleware(
-        RateLimitMiddleware(cooldown=0.7)
+        RateLimitMiddleware(
+            message_cooldown=1.0,
+            callback_cooldown=0.4
+        )
     )
 
+    # Error handling
     dispatcher.include_router(errors_router)
+
+    # Main handlers
     dispatcher.include_router(common_router)
     dispatcher.include_router(start_router)
     dispatcher.include_router(quran_router)
@@ -52,6 +64,8 @@ def create_bot():
     dispatcher.include_router(bookmarks_router)
     dispatcher.include_router(progress_router)
     dispatcher.include_router(owner_router)
+
+    # Must be last
     dispatcher.include_router(menu_router)
 
     return bot, dispatcher, config
