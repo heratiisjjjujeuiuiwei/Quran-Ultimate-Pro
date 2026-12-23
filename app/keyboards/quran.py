@@ -35,21 +35,34 @@ SURAH_NAMES = [
 ]
 
 
+SURAHS_PER_PAGE = 20
+TOTAL_SURAHS = 114
+TOTAL_PAGES = 6
+
+
 def surah_keyboard(page: int = 0):
-    per_page = 20
-    start = page * per_page
-    end = min(start + per_page, 114)
+
+    if not isinstance(page, int) or not 0 <= page < TOTAL_PAGES:
+        page = 0
+
+    if len(SURAH_NAMES) != TOTAL_SURAHS:
+        raise ValueError("تعداد نام سوره‌ها باید ۱۱۴ باشد.")
+
+    start = page * SURAHS_PER_PAGE
+    end = min(start + SURAHS_PER_PAGE, TOTAL_SURAHS)
 
     rows = []
 
-    for number in range(start, end, 2):
+    for index in range(start, end, 2):
+
         row = []
 
-        for index in range(number, min(number + 2, end)):
+        for number in range(index, min(index + 2, end)):
+
             row.append(
                 InlineKeyboardButton(
-                    text=f"{index + 1}. {SURAH_NAMES[index]}",
-                    callback_data=f"surah:{index + 1}"
+                    text=f"{number + 1}. {SURAH_NAMES[number]}",
+                    callback_data=f"surah:{number + 1}"
                 )
             )
 
@@ -65,7 +78,7 @@ def surah_keyboard(page: int = 0):
             )
         )
 
-    if end < 114:
+    if page < TOTAL_PAGES - 1:
         navigation.append(
             InlineKeyboardButton(
                 text="بعدی ➡️",
