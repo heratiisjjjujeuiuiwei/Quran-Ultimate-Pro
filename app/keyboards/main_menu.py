@@ -1,4 +1,3 @@
-
 from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton
 
 
@@ -17,17 +16,13 @@ def main_menu() -> InlineKeyboardMarkup:
             ],
             [
                 InlineKeyboardButton(
-                    text="🌍 ترجمه فارسی",
+                    text="🌍 ترجمه فارسی / دری",
                     callback_data="translation_fa"
-                ),
-                InlineKeyboardButton(
-                    text="🌍 ترجمه دری",
-                    callback_data="translation_ps"
                 ),
             ],
             [
                 InlineKeyboardButton(
-                    text="🎧 تلاوت صوتی",
+                    text="🎧 تلاوت مشاری العفاسی",
                     callback_data="quran_audio"
                 ),
                 InlineKeyboardButton(
