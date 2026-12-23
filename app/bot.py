@@ -3,6 +3,7 @@ from aiogram.enums import ParseMode
 from aiogram.client.default import DefaultBotProperties
 
 from app.config import load_config
+from app.middlewares.rate_limit import RateLimitMiddleware
 
 from app.handlers.errors import router as errors_router
 from app.handlers.common import router as common_router
@@ -30,6 +31,14 @@ def create_bot():
     )
 
     dispatcher = Dispatcher()
+
+    dispatcher.message.middleware(
+        RateLimitMiddleware(cooldown=0.7)
+    )
+
+    dispatcher.callback_query.middleware(
+        RateLimitMiddleware(cooldown=0.7)
+    )
 
     dispatcher.include_router(errors_router)
     dispatcher.include_router(common_router)
