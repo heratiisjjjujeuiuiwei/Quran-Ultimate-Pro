@@ -10,6 +10,7 @@ from app.handlers.search import router as search_router
 from app.handlers.translations import router as translations_router
 from app.handlers.audio import router as audio_router
 from app.handlers.tafsir import router as tafsir_router
+from app.handlers.daily import router as daily_router
 from app.handlers.menu import router as menu_router
 
 
@@ -31,6 +32,7 @@ def create_bot():
     dispatcher.include_router(translations_router)
     dispatcher.include_router(audio_router)
     dispatcher.include_router(tafsir_router)
+    dispatcher.include_router(daily_router)
     dispatcher.include_router(menu_router)
 
     return bot, dispatcher, config
