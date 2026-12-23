@@ -1,3 +1,4 @@
+
 from aiogram import Router, F
 from aiogram.types import CallbackQuery
 from aiogram.utils.keyboard import InlineKeyboardBuilder
@@ -27,14 +28,14 @@ async def show_reading_progress(callback: CallbackQuery):
             )
         return
 
-    surah = progress["surah"]
-    ayah_number = progress["ayah"]
-
     try:
+        surah = int(progress["surah"])
+        ayah_number = int(progress["ayah"])
+
         ayah = quran.get_ayah(surah, ayah_number)
         surah_name = SURAH_NAMES[surah - 1]
 
-    except (ValueError, IndexError, KeyError):
+    except (ValueError, IndexError, KeyError, TypeError):
         if callback.message:
             await callback.message.answer(
                 "❌ اطلاعات پیشرفت مطالعه معتبر نیست."
@@ -60,34 +61,3 @@ async def show_reading_progress(callback: CallbackQuery):
             response,
             reply_markup=builder.as_markup()
         )
-
-
-@router.callback_query(F.data.startswith("progress_open:"))
-async def open_reading_progress(callback: CallbackQuery):
-
-    await callback.answer()
-
-    try:
-        _, surah_text, ayah_text = callback.data.split(":")
-
-        surah = int(surah_text)
-        ayah_number = int(ayah_text)
-
-        ayah = quran.get_ayah(surah, ayah_number)
-        surah_name = SURAH_NAMES[surah - 1]
-
-        response = (
-            "📖 <b>ادامه مطالعه قرآن</b>\n\n"
-            f"سوره: {surah_name}\n"
-            f"آیه: {ayah_number}\n\n"
-            f"{ayah.text}"
-        )
-
-        if callback.message:
-            await callback.message.answer(response)
-
-    except (ValueError, IndexError):
-        if callback.message:
-            await callback.message.answer(
-                "❌ آیه موردنظر پیدا نشد."
-            )
