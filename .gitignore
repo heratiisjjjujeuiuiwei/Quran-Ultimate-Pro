@@ -1,10 +1,39 @@
 
+# Python cache
 __pycache__/
 *.py[cod]
+*$py.class
+
+# Environment variables and secrets
 .env
 .env.*
 !.env.example
-*.log
+
+# Virtual environments
 .venv/
 venv/
+ENV/
+env/
+
+# Logs
+*.log
+logs/
+
+# Test and coverage
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Build files
+build/
+dist/
+*.egg-info/
+
+# IDE settings
+.vscode/
+.idea/
+
+# Operating system
 .DS_Store
+Thumbs.db
+desktop.ini
