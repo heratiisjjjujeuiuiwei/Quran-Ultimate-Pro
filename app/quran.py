@@ -1,3 +1,4 @@
+
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -41,7 +42,7 @@ class QuranEngine:
                 line = raw_line.rstrip("\r\n")
 
                 # Ignore empty lines and copyright comments.
-                if not line or line.startswith("#"):
+                if not line.strip() or line.lstrip().startswith("#"):
                     continue
 
                 parts = line.split("|", 2)
@@ -52,8 +53,8 @@ class QuranEngine:
                     )
 
                 try:
-                    surah = int(parts[0])
-                    number = int(parts[1])
+                    surah = int(parts[0].strip())
+                    number = int(parts[1].strip())
 
                 except ValueError:
                     raise ValueError(
