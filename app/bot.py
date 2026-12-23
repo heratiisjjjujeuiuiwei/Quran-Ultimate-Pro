@@ -13,6 +13,7 @@ from app.handlers.tafsir import router as tafsir_router
 from app.handlers.daily import router as daily_router
 from app.handlers.bookmarks import router as bookmarks_router
 from app.handlers.progress import router as progress_router
+from app.handlers.owner import router as owner_router
 from app.handlers.menu import router as menu_router
 
 
@@ -37,6 +38,7 @@ def create_bot():
     dispatcher.include_router(daily_router)
     dispatcher.include_router(bookmarks_router)
     dispatcher.include_router(progress_router)
+    dispatcher.include_router(owner_router)
     dispatcher.include_router(menu_router)
 
     return bot, dispatcher, config
