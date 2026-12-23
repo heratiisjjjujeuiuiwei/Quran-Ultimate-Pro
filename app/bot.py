@@ -4,6 +4,7 @@ from aiogram.client.default import DefaultBotProperties
 
 from app.config import load_config
 
+from app.handlers.errors import router as errors_router
 from app.handlers.start import router as start_router
 from app.handlers.quran import router as quran_router
 from app.handlers.search import router as search_router
@@ -29,6 +30,7 @@ def create_bot():
 
     dispatcher = Dispatcher()
 
+    dispatcher.include_router(errors_router)
     dispatcher.include_router(start_router)
     dispatcher.include_router(quran_router)
     dispatcher.include_router(search_router)
