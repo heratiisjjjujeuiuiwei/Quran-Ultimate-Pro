@@ -2,9 +2,6 @@
 import aiohttp
 
 API_BASE = "https://api.mp3quran.net/v4"
-
-RECITER_CODE = "mishary-alafasy"
-
 TIMEOUT = aiohttp.ClientTimeout(total=25)
 
 
@@ -17,10 +14,32 @@ async def get_surah_audio_url(surah: int) -> str:
         timeout=TIMEOUT
     ) as session:
 
-        # Find Mishary Alafasy's recitation
+        # Find Mishary Alafasy
+        async with session.get(
+            f"{API_BASE}/reciters",
+            params={"q": "Mishary Alafasy"}
+        ) as response:
+
+            response.raise_for_status()
+            data = await response.json()
+
+            reciters = data.get("data", [])
+
+            reciter = next(
+                (
+                    item for item in reciters
+                    if item.get("code") == "mishary-alafasy"
+                ),
+                None
+            )
+
+            if not reciter:
+                raise ValueError("قاری مشاری پیدا نشد.")
+
+        # Get his recitations
         async with session.get(
             f"{API_BASE}/recitations",
-            params={"reciter": RECITER_CODE}
+            params={"reciter": reciter["code"]}
         ) as response:
 
             response.raise_for_status()
@@ -29,11 +48,11 @@ async def get_surah_audio_url(surah: int) -> str:
             recitations = data.get("data", [])
 
             if not recitations:
-                raise ValueError("تلاوت قاری پیدا نشد.")
+                raise ValueError("تلاوت قاری موجود نیست.")
 
             recitation_code = recitations[0]["code"]
 
-        # Get the surah audio
+        # Get surah audio
         url = (
             f"{API_BASE}/recitations/"
             f"{recitation_code}/surahs/{surah}"
@@ -52,6 +71,6 @@ async def get_surah_audio_url(surah: int) -> str:
             )
 
             if not audio_url:
-                raise ValueError("لینک صوتی موجود نیست.")
+                raise ValueError("فایل صوتی پیدا نشد.")
 
             return audio_url
