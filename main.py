@@ -1,28 +1,33 @@
-
 import asyncio
 import logging
 
 from app.bot import create_bot
+from app.logging_config import setup_logging
 
 
 async def main():
-    logging.basicConfig(
-        level=logging.INFO,
-        format="%(asctime)s | %(levelname)s | %(message)s",
-    )
+
+    setup_logging()
+
+    logger = logging.getLogger("quran_bot")
 
     bot, dispatcher, config = create_bot()
 
-    logging.info("Quran Ultimate Pro is starting...")
+    logger.info("Quran Ultimate Pro is starting...")
 
     try:
-        await bot.delete_webhook(drop_pending_updates=True)
         await dispatcher.start_polling(
             bot,
-            allowed_updates=dispatcher.resolve_used_update_types(),
+            allowed_updates=dispatcher.resolve_used_update_types()
         )
+
+    except Exception:
+        logger.exception("Bot stopped because of an unexpected error.")
+        raise
+
     finally:
         await bot.session.close()
+        logger.info("Bot session closed.")
 
 
 if __name__ == "__main__":
