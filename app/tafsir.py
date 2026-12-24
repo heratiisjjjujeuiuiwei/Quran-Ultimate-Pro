@@ -2,8 +2,8 @@
 import aiohttp
 
 API_BASE = "https://quranenc.com/api/v1"
-TAFSIR_KEY = "arabic_moyassar"
-TIMEOUT = aiohttp.ClientTimeout(total=20)
+TAFSIR_KEY = "persian_mokhtasar"
+TIMEOUT = aiohttp.ClientTimeout(total=25)
 
 
 async def get_ayah_tafsir(surah: int, ayah: int) -> dict:
