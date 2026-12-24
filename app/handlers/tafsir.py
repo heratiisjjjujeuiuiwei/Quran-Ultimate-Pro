@@ -14,7 +14,6 @@ from app.keyboards.quran import SURAH_NAMES
 
 
 router = Router()
-
 logger = logging.getLogger(__name__)
 
 SURAHS_PER_PAGE = 10
@@ -24,18 +23,17 @@ class TafsirStates(StatesGroup):
     waiting_for_ayah = State()
 
 
-# Surah selection keyboard
 def tafsir_keyboard(page: int = 0):
-
     builder = InlineKeyboardBuilder()
 
     start = page * SURAHS_PER_PAGE
     end = min(start + SURAHS_PER_PAGE, 114)
 
     for number in range(start + 1, end + 1):
+        name = SURAH_NAMES[number - 1]
 
         builder.button(
-            text=f"{number}. {SURAH_NAMES[number - 1]}",
+            text=f"{number}. {name}",
             callback_data=f"taf_surah:{number}"
         )
 
@@ -56,23 +54,20 @@ def tafsir_keyboard(page: int = 0):
     return builder.as_markup()
 
 
-# Open tafsir menu
 @router.callback_query(F.data == "quran_tafsir")
-async def open_tafsir(callback: CallbackQuery):
+async def open_tafsir_menu(callback: CallbackQuery, state: FSMContext):
 
+    await state.clear()
     await callback.answer()
 
     if callback.message:
         await callback.message.answer(
-            "📚 <b>تفسیر قرآن کریم</b>\n\n"
-            "📖 منبع: تفسیر المیسر\n"
-            "🌐 زبان تفسیر: عربی\n\n"
-            "لطفاً سوره موردنظر را انتخاب کنید:",
+            "📝 <b>تفسیر مختصر قرآن کریم (فارسی)</b>\n\n"
+            "لطفاً سوره موردنظر خود را انتخاب کن:",
             reply_markup=tafsir_keyboard(0)
         )
 
 
-# Change surah list page
 @router.callback_query(F.data.startswith("taf_list:"))
 async def change_tafsir_page(callback: CallbackQuery):
 
@@ -82,21 +77,21 @@ async def change_tafsir_page(callback: CallbackQuery):
         if not 0 <= page <= 11:
             raise ValueError
 
-        await callback.answer()
-
-        if callback.message:
-            await callback.message.edit_reply_markup(
-                reply_markup=tafsir_keyboard(page)
-            )
-
     except (ValueError, IndexError):
         await callback.answer(
             "صفحه نامعتبر است.",
             show_alert=True
         )
+        return
+
+    await callback.answer()
+
+    if callback.message:
+        await callback.message.edit_reply_markup(
+            reply_markup=tafsir_keyboard(page)
+        )
 
 
-# Select surah
 @router.callback_query(F.data.startswith("taf_surah:"))
 async def select_tafsir_surah(
     callback: CallbackQuery,
@@ -116,80 +111,77 @@ async def select_tafsir_surah(
         )
         return
 
+    await state.clear()
+    await state.update_data(surah=surah)
+    await state.set_state(TafsirStates.waiting_for_ayah)
+
     await callback.answer()
 
-    await state.clear()
-
-    await state.update_data(
-        surah=surah
-    )
-
-    await state.set_state(
-        TafsirStates.waiting_for_ayah
-    )
-
     if callback.message:
+        surah_name = SURAH_NAMES[surah - 1]
+
         await callback.message.answer(
-            f"📖 سوره <b>{SURAH_NAMES[surah - 1]}</b> انتخاب شد.\n\n"
-            f"🔢 تعداد آیات: {quran.total_ayahs(surah)}\n\n"
-            "شماره آیه موردنظر را ارسال کنید.\n\n"
-            "برای لغو: /cancel"
+            f"📖 سوره <b>{html.escape(surah_name)}</b> انتخاب شد.\n\n"
+            "شماره آیه موردنظر را ارسال کن:\n\n"
+            "مثلاً: <code>1</code>"
         )
 
 
-# Get tafsir for selected ayah
-@router.message(
-    TafsirStates.waiting_for_ayah,
-    F.text
-)
-async def show_tafsir(
+@router.message(TafsirStates.waiting_for_ayah, F.text)
+async def receive_tafsir_ayah(
     message: Message,
     state: FSMContext
 ):
 
-    raw_text = message.text.strip()
+    text = message.text.strip()
 
-    if not raw_text.isdigit():
-
-        await message.answer(
-            "❌ لطفاً شماره آیه را فقط با عدد ارسال کنید."
-        )
-        return
-
-    ayah_number = int(raw_text)
-
-    data = await state.get_data()
-
-    surah = data.get("surah")
-
-    if surah is None:
-
+    if text.lower() == "/cancel":
         await state.clear()
 
         await message.answer(
-            "❌ اطلاعات سوره پیدا نشد.\n"
-            "لطفاً دوباره از منوی تفسیر شروع کنید."
+            "❌ درخواست تفسیر لغو شد."
         )
         return
 
-    total = quran.total_ayahs(surah)
+    if not text.isdigit():
+        await message.answer(
+            "⚠️ لطفاً فقط شماره آیه را به‌صورت عدد ارسال کن."
+        )
+        return
 
-    if not 1 <= ayah_number <= total:
+    ayah_number = int(text)
+
+    data = await state.get_data()
+    surah = data.get("surah")
+
+    if surah is None:
+        await state.clear()
 
         await message.answer(
-            f"⚠️ شماره آیه باید بین ۱ تا {total} باشد."
+            "⚠️ اطلاعات سوره پیدا نشد. دوباره وارد بخش تفسیر شو."
         )
         return
 
     try:
+        ayah = quran.get_ayah(surah, ayah_number)
 
-        result = await get_ayah_tafsir(
-            surah,
-            ayah_number
+    except ValueError:
+        await message.answer(
+            "⚠️ شماره آیه در این سوره وجود ندارد. دوباره تلاش کن."
         )
+        return
+
+    await message.answer(
+        "⏳ در حال دریافت تفسیر فارسی..."
+    )
+
+    try:
+        result = await get_ayah_tafsir(surah, ayah_number)
+
+        surah_name = SURAH_NAMES[surah - 1]
 
         arabic_text = html.escape(
-            str(result.get("arabic_text") or "")
+            str(result.get("arabic_text") or ayah.text)
         )
 
         tafsir_text = html.escape(
@@ -201,39 +193,24 @@ async def show_tafsir(
         )
 
         if not tafsir_text:
-            await message.answer(
-                "❌ متن تفسیر برای این آیه در دسترس نیست."
-            )
-            return
+            raise ValueError("متن تفسیر خالی است.")
 
         response = (
-            "📚 <b>تفسیر قرآن کریم</b>\n\n"
-            f"📖 سوره: {SURAH_NAMES[surah - 1]}\n"
-            f"🔢 آیه: {ayah_number}\n\n"
-        )
-
-        if arabic_text:
-            response += (
-                "📜 <b>متن آیه:</b>\n"
-                f"{arabic_text}\n\n"
-            )
-
-        response += (
-            "📝 <b>تفسیر المیسر (عربی):</b>\n"
+            "📝 <b>تفسیر مختصر قرآن کریم (فارسی)</b>\n\n"
+            f"📖 سوره: <b>{html.escape(surah_name)}</b>\n"
+            f"🔢 آیه: <b>{ayah_number}</b>\n\n"
+            f"🕋 <b>متن آیه:</b>\n"
+            f"{arabic_text}\n\n"
+            f"📚 <b>تفسیر:</b>\n"
             f"{tafsir_text}"
         )
 
         if footnotes:
             response += (
-                "\n\n📌 <b>توضیحات:</b>\n"
+                "\n\n📌 <b>پاورقی:</b>\n"
                 f"{footnotes}"
             )
 
-        response += (
-            "\n\n🌐 منبع: QuranEnc"
-        )
-
-        # Telegram text limit protection
         if len(response) > 4000:
             response = response[:3900] + "\n\n..."
 
@@ -243,21 +220,21 @@ async def show_tafsir(
 
     except Exception:
         logger.exception(
-            "Failed to fetch tafsir for surah %s ayah %s",
+            "Failed to get Persian tafsir for %s:%s",
             surah,
             ayah_number
         )
 
         await message.answer(
-            "❌ دریافت تفسیر با مشکل روبه‌رو شد.\n"
-            "لطفاً بعداً دوباره تلاش کنید."
+            "⚠️ دریافت تفسیر با مشکل مواجه شد.\n"
+            "لطفاً کمی بعد دوباره تلاش کن."
         )
 
 
-# Reject non-text messages
 @router.message(TafsirStates.waiting_for_ayah)
-async def reject_non_text(message: Message):
+async def reject_non_text_tafsir(message: Message):
 
     await message.answer(
-        "لطفاً شماره آیه را به صورت متن ارسال کنید."
+        "لطفاً شماره آیه را به‌صورت متن و عدد ارسال کن.\n"
+        "برای لغو درخواست، /cancel را بفرست."
     )
