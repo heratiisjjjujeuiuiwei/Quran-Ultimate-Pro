@@ -55,8 +55,10 @@ def tafsir_keyboard(page: int = 0):
 
 
 @router.callback_query(F.data == "quran_tafsir")
-async def open_tafsir_menu(callback: CallbackQuery, state: FSMContext):
-
+async def open_tafsir_menu(
+    callback: CallbackQuery,
+    state: FSMContext
+):
     await state.clear()
     await callback.answer()
 
@@ -104,6 +106,8 @@ async def select_tafsir_surah(
         if not 1 <= surah <= 114:
             raise ValueError
 
+        total_ayahs = quran.total_ayahs(surah)
+
     except (ValueError, IndexError):
         await callback.answer(
             "شماره سوره نامعتبر است.",
@@ -112,7 +116,10 @@ async def select_tafsir_surah(
         return
 
     await state.clear()
-    await state.update_data(surah=surah)
+    await state.update_data(
+        surah=surah,
+        total_ayahs=total_ayahs
+    )
     await state.set_state(TafsirStates.waiting_for_ayah)
 
     await callback.answer()
@@ -122,8 +129,10 @@ async def select_tafsir_surah(
 
         await callback.message.answer(
             f"📖 سوره <b>{html.escape(surah_name)}</b> انتخاب شد.\n\n"
-            "شماره آیه موردنظر را ارسال کن:\n\n"
-            "مثلاً: <code>1</code>"
+            f"🔢 این سوره <b>{total_ayahs}</b> آیه دارد.\n\n"
+            f"لطفاً شماره آیه را از <b>۱ تا {total_ayahs}</b> ارسال کن.\n\n"
+            "مثال: <code>1</code>\n\n"
+            "برای لغو درخواست: /cancel"
         )
 
 
@@ -152,13 +161,23 @@ async def receive_tafsir_ayah(
     ayah_number = int(text)
 
     data = await state.get_data()
-    surah = data.get("surah")
 
-    if surah is None:
+    surah = data.get("surah")
+    total_ayahs = data.get("total_ayahs")
+
+    if surah is None or total_ayahs is None:
         await state.clear()
 
         await message.answer(
             "⚠️ اطلاعات سوره پیدا نشد. دوباره وارد بخش تفسیر شو."
+        )
+        return
+
+    if not 1 <= ayah_number <= total_ayahs:
+        await message.answer(
+            f"⚠️ شماره آیه نامعتبر است.\n\n"
+            f"این سوره فقط {total_ayahs} آیه دارد.\n"
+            f"لطفاً عددی بین ۱ تا {total_ayahs} ارسال کن."
         )
         return
 
@@ -167,7 +186,7 @@ async def receive_tafsir_ayah(
 
     except ValueError:
         await message.answer(
-            "⚠️ شماره آیه در این سوره وجود ندارد. دوباره تلاش کن."
+            "⚠️ آیه موردنظر پیدا نشد."
         )
         return
 
@@ -235,6 +254,6 @@ async def receive_tafsir_ayah(
 async def reject_non_text_tafsir(message: Message):
 
     await message.answer(
-        "لطفاً شماره آیه را به‌صورت متن و عدد ارسال کن.\n"
+        "لطفاً شماره آیه را به‌صورت عدد ارسال کن.\n"
         "برای لغو درخواست، /cancel را بفرست."
     )
