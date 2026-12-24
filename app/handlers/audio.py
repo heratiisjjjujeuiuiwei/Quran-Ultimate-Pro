@@ -1,6 +1,10 @@
 
+import logging
+
+import aiohttp
+
 from aiogram import Router, F
-from aiogram.types import CallbackQuery
+from aiogram.types import CallbackQuery, BufferedInputFile
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 
 from app.audio import get_surah_audio_url
@@ -8,20 +12,24 @@ from app.keyboards.quran import SURAH_NAMES
 
 
 router = Router()
+logger = logging.getLogger(__name__)
 
 SURAHS_PER_PAGE = 10
+MAX_AUDIO_SIZE = 49 * 1024 * 1024
+
+AUDIO_TIMEOUT = aiohttp.ClientTimeout(
+    total=90,
+    connect=15
+)
 
 
-# Audio surah selection keyboard
 def audio_keyboard(page: int = 0):
-
     builder = InlineKeyboardBuilder()
 
     start = page * SURAHS_PER_PAGE
     end = min(start + SURAHS_PER_PAGE, 114)
 
     for number in range(start + 1, end + 1):
-
         name = SURAH_NAMES[number - 1]
 
         builder.button(
@@ -42,11 +50,9 @@ def audio_keyboard(page: int = 0):
         )
 
     builder.adjust(2)
-
     return builder.as_markup()
 
 
-# Open audio menu
 @router.callback_query(F.data == "quran_audio")
 async def open_audio_menu(callback: CallbackQuery):
 
@@ -57,13 +63,12 @@ async def open_audio_menu(callback: CallbackQuery):
             "🎧 <b>تلاوت قرآن کریم</b>\n\n"
             "👤 قاری: مشاری راشد العفاسی\n"
             "📖 روایت: حفص عن عاصم\n"
-            "🎵 کیفیت: فایل صوتی MP3\n\n"
+            "🎵 فرمت: MP3\n\n"
             "سوره موردنظر را انتخاب کنید:",
             reply_markup=audio_keyboard(0)
         )
 
 
-# Change audio list page
 @router.callback_query(F.data.startswith("audio_list:"))
 async def change_audio_page(callback: CallbackQuery):
 
@@ -87,7 +92,6 @@ async def change_audio_page(callback: CallbackQuery):
         )
 
 
-# Play selected surah
 @router.callback_query(F.data.startswith("audio_surah:"))
 async def play_surah_audio(callback: CallbackQuery):
 
@@ -104,28 +108,59 @@ async def play_surah_audio(callback: CallbackQuery):
         )
         return
 
-    await callback.answer("🎧 در حال آماده‌سازی تلاوت...")
+    await callback.answer("🎧 در حال دریافت فایل صوتی...")
+
+    if not callback.message:
+        return
 
     name = SURAH_NAMES[surah - 1]
+    audio_url = get_surah_audio_url(surah)
 
     try:
-        audio_url = get_surah_audio_url(surah)
+        async with aiohttp.ClientSession(
+            timeout=AUDIO_TIMEOUT
+        ) as session:
 
-        if callback.message:
-            await callback.message.answer_audio(
-                audio=audio_url,
-                title=f"تلاوت سوره {name}",
-                performer="مشاری راشد العفاسی",
-                caption=(
-                    f"🎧 <b>تلاوت سوره {name}</b>\n\n"
-                    "قاری: مشاری راشد العفاسی\n"
-                    "روایت: حفص عن عاصم"
-                )
+            async with session.get(audio_url) as response:
+                response.raise_for_status()
+
+                audio_data = bytearray()
+
+                async for chunk in response.content.iter_chunked(1024 * 1024):
+                    audio_data.extend(chunk)
+
+                    if len(audio_data) > MAX_AUDIO_SIZE:
+                        raise ValueError(
+                            "Audio file exceeds upload size limit"
+                        )
+
+                if not audio_data:
+                    raise ValueError("Downloaded audio is empty")
+
+        audio_file = BufferedInputFile(
+            bytes(audio_data),
+            filename=f"surah_{surah:03d}.mp3"
+        )
+
+        await callback.message.answer_audio(
+            audio=audio_file,
+            title=f"تلاوت سوره {name}",
+            performer="مشاری راشد العفاسی",
+            caption=(
+                f"🎧 <b>تلاوت سوره {name}</b>\n\n"
+                "قاری: مشاری راشد العفاسی\n"
+                "روایت: حفص عن عاصم"
             )
+        )
 
     except Exception:
-        if callback.message:
-            await callback.message.answer(
-                "❌ ارسال فایل صوتی با مشکل روبه‌رو شد.\n\n"
-                "لطفاً کمی بعد دوباره تلاش کنید."
-            )
+        logger.exception(
+            "Audio download or upload failed for surah %s",
+            surah
+        )
+
+        await callback.message.answer(
+            f"⚠️ ارسال فایل صوتی سوره {name} موفق نشد.\n\n"
+            "می‌توانید از لینک مستقیم زیر استفاده کنید:\n"
+            f"{audio_url}"
+        )
